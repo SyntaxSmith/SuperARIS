@@ -14,7 +14,9 @@ from .transport import connect, endpoint_exists
 
 
 class HerdrError(RuntimeError):
-    pass
+    @property
+    def code(self) -> str | None:
+        return _error_body(self).get("code")
 
 
 class OwnerVerificationError(HerdrError):
@@ -141,6 +143,9 @@ def foreground(info: dict, kind: str | None = None) -> dict:
     matches = []
     for item in info.get("foreground_processes", []):
         argv = item.get("argv") or []
+        # Herdr on Linux can omit argv for recognized native clients.
+        if not argv and isinstance(item.get("pid"), int) and item["pid"] > 0 and item.get("name"):
+            argv = [item["name"]]
         if not argv or not item.get("cwd"):
             continue
         executable = Path(argv[0]).name.lower()
@@ -232,6 +237,13 @@ def verify_owner(client: Herdr, role: dict, project: Path) -> dict:
     agent = client.json("agent", "get", role["pane_id"])["agent"]
     if agent.get("pane_id") != role["pane_id"] or agent.get("agent") != role["harness"]:
         raise OwnerVerificationError("Recorded pane occupant changed; explicit owner handoff is required", "changed")
+    if role.get("terminal_id") and agent.get("terminal_id") != role["terminal_id"]:
+        raise OwnerVerificationError("Recorded pane now points to a different terminal", "changed")
+    # Herdr clears the pending name at its startup deadline. A different live
+    # name, however, conflicts with an original launch that has no pinned PID.
+    if (role.get("created") and not role.get("pid") and role.get("name")
+            and agent.get("name") and agent["name"] != role["name"]):
+        raise OwnerVerificationError("Original launch name changed; inspect the pane before rebinding", "changed")
     info = client.json("pane", "process-info", "--pane", role["pane_id"])["process_info"]
     try:
         live = foreground(info, role["harness"])

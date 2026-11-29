@@ -152,7 +152,7 @@ def option(flag):
 
 def owner(target):
     for agent in state["agents"].values():
-        if target in (agent["name"], agent["pane_id"]):
+        if target in (agent.get("name"), agent["pane_id"]):
             return agent
     save()
     raise SystemExit("no such fake owner")
@@ -165,7 +165,7 @@ elif args == ["api", "snapshot"]:
 elif args[:2] == ["workspace", "create"]:
     state["pane_count"] += 1
     output({"workspace": {"workspace_id": "w1"}, "tab": {"tab_id": "w1:t1"}, "root_tab": {"tab_id": "w1:t1"},
-            "root_pane": {"pane_id": f'w1:p{state["pane_count"]}', "tab_id": "w1:t1", "workspace_id": "w1"}})
+            "root_pane": {"pane_id": f'w1:p{state["pane_count"]}', "terminal_id": "term-main", "tab_id": "w1:t1", "workspace_id": "w1"}})
 elif args[:2] == ["pane", "split"]:
     state["pane_count"] += 1
     output({"pane": {"pane_id": f'w1:p{state["pane_count"]}', "tab_id": "w1:t1", "workspace_id": "w1"}})
@@ -179,17 +179,35 @@ elif args[:2] == ["agent", "start"]:
     name, kind, pane = args[2], option("--kind"), option("--pane")
     state["agents"][name] = {
         "name": name, "pane_id": pane, "agent": kind, "agent_status": "idle",
-        "pid": 1000 + state["pane_count"],
+        "pid": 1000 + state["pane_count"], "terminal_id": "term-main" if pane == "w1:p1" else pane,
         "argv": [kind, *args[args.index("--") + 1:]],
         "cwd": state["project"],
     }
+    if kind == "claude" and state.get("timeout_claude"):
+        agent = state["agents"][name]
+        del agent["name"]  # Herdr releases the pending alias at its deadline.
+        del agent["argv"]
+        agent.update(agent_status="working", process_name="claude")
+        scenario = state["timeout_claude"]
+        if scenario == "wrong_name":
+            agent["name"] = "unrelated-human-agent"
+        elif scenario == "wrong_terminal":
+            agent["terminal_id"] = "replacement-terminal"
+        elif scenario == "wrong_cwd":
+            agent["cwd"] = str(Path(state["project"]).parent)
+        elif scenario == "unknown_process":
+            agent["process_name"] = "unknown"
+        save()
+        print(json.dumps({"id": "cli:agent:start", "error": {"code": "timeout", "message": "timed out waiting for agent startup"}}))
+        raise SystemExit(1)
     output({"agent": state["agents"][name]})
 elif args[:2] in (["agent", "get"], ["pane", "get"]):
     output({"agent" if args[0] == "agent" else "pane": owner(args[2])})
 elif args[:2] == ["pane", "process-info"]:
     agent = owner(option("--pane"))
     output({"process_info": {"pane_id": agent["pane_id"], "foreground_processes": [{
-        "argv": agent["argv"], "cwd": agent["cwd"], "pid": agent["pid"],
+        **({"argv": agent["argv"]} if "argv" in agent else {}), "cwd": agent["cwd"], "pid": agent["pid"],
+        "name": agent.get("process_name", agent["agent"]),
     }]}})
 elif args[:2] == ["agent", "read"]:
     owner(args[2])
@@ -554,3 +572,54 @@ def test_resolved_unknown_delivery_preserves_human_draft_revocation_on_reentry(p
         assert result.returncode == 0, result.stderr
         assert json.loads(launch_file.read_text())["roles"]["main"]["automation_owned"] is False
         assert json.loads(fake_herdr["state"].read_text())["submissions"] == submissions
+
+
+def test_working_claude_timeout_continues_team_without_replaying_initial_prompt(project, fake_herdr):
+    state = json.loads(fake_herdr["state"].read_text())
+    state["timeout_claude"] = "expected"
+    fake_herdr["state"].write_text(json.dumps(state))
+    result = start(project, fake_herdr, "--preset", "cc-codex-agy", "--task", "Continue the approved task.")
+    assert result.returncode == 0, result.stderr
+    report = json.loads(result.stdout)
+    assert set(report["roles"]) == {"main", "engineer", "writer"}
+    main = report["roles"]["main"]
+    assert main["status"] == "working"
+    assert main["delivery"]["phase"] == "unknown"
+    assert "timed out waiting for agent startup" in main["delivery"]["error"]
+    assert main["terminal_id"] == "term-main"
+    assert main["pid"] and main["cwd"] == str(project)
+    before = json.loads(fake_herdr["state"].read_text())
+    starts = [c for c in before["commands"] if c[:2] == ["agent", "start"]]
+    assert len(starts) == 3
+    assert starts[0][starts[0].index("--kind") + 1] == "claude"
+    # Continued startup must follow readback of this exact pane, not just the working status.
+    engineer_start = before["commands"].index(starts[1])
+    observed = before["commands"][:engineer_start]
+    assert ["agent", "get", main["pane_id"]] in observed
+    assert ["pane", "process-info", "--pane", main["pane_id"]] in observed
+    assert not any(c[:2] == ["agent", "prompt"] and c[2] in {starts[0][2], main["pane_id"]}
+                   for c in before["commands"])
+    again = start(project, fake_herdr)
+    assert again.returncode == 0, again.stderr
+    after = json.loads(fake_herdr["state"].read_text())
+    assert [c for c in after["commands"] if c[:2] == ["agent", "start"]] == starts
+    assert after.get("submissions", []) == before.get("submissions", [])
+    assert json.loads(again.stdout)["roles"]["main"]["delivery"]["phase"] == "unknown"
+
+
+@pytest.mark.parametrize("scenario", ["wrong_name", "wrong_terminal", "wrong_cwd", "unknown_process"])
+def test_working_claude_timeout_requires_identity_before_continuing_or_redelivering(project, fake_herdr, scenario):
+    state = json.loads(fake_herdr["state"].read_text())
+    state["timeout_claude"] = scenario
+    fake_herdr["state"].write_text(json.dumps(state))
+    failed = start(project, fake_herdr, "--preset", "cc-codex-agy", "--task", "Continue the approved task.")
+    assert failed.returncode != 0
+    record = json.loads((project / ".aris/workbench/launch.json").read_text())["roles"]["main"]
+    assert record["delivery"]["phase"] == "unknown"
+    before = json.loads(fake_herdr["state"].read_text())
+    assert len([c for c in before["commands"] if c[:2] == ["agent", "start"]]) == 1
+    again = start(project, fake_herdr)
+    assert again.returncode != 0
+    after = json.loads(fake_herdr["state"].read_text())
+    assert len([c for c in after["commands"] if c[:2] == ["agent", "start"]]) == 1
+    assert not after.get("submissions")
