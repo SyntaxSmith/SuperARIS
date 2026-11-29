@@ -9,7 +9,7 @@ import shutil
 import subprocess
 import sys
 
-from .client import Herdr, HerdrError, foreground, startup_target_diagnostic, verify_owner
+from .client import Herdr, HerdrError, foreground, herdr_error_body, startup_target_diagnostic, verify_owner
 from .context import prepare_context
 from .delivery import deliver
 from .state import directory, launch_lock, read, write
@@ -87,7 +87,7 @@ def _start_herdr_role(client, record, project, native, language):
             client.json("agent", "start", record["name"], "--kind", kind, "--pane", pane,
                         "--timeout", "120000", "--", *native, timeout=125)
     except HerdrError as exc:
-        if kind == "codex" or exc.code != "timeout":
+        if kind == "codex" or herdr_error_body(exc).get("code") != "timeout":
             raise
         # Claude and AGY receive their initial prompt in argv. A long first turn
         # can outlast Herdr's readiness wait. Never replay that prompt.

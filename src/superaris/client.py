@@ -14,9 +14,7 @@ from .transport import connect, endpoint_exists
 
 
 class HerdrError(RuntimeError):
-    @property
-    def code(self) -> str | None:
-        return _error_body(self).get("code")
+    pass
 
 
 class OwnerVerificationError(HerdrError):
@@ -171,7 +169,7 @@ def foreground(info: dict, kind: str | None = None) -> dict:
     return matches[0]
 
 
-def _error_body(error: HerdrError) -> dict:
+def herdr_error_body(error: HerdrError) -> dict:
     try:
         body = json.loads(str(error))
     except ValueError:
@@ -185,7 +183,7 @@ def _error_body(error: HerdrError) -> dict:
 def startup_target_diagnostic(client: Herdr, error: HerdrError, operation: str,
                               pane: str, kind: str, language: str) -> str | None:
     """Describe this startup failure using only observations of the same target."""
-    original = _error_body(error)
+    original = herdr_error_body(error)
     code = original.get("code")
     if code not in ("agent_not_found", "agent_pane_not_found"):
         return None
@@ -196,7 +194,7 @@ def startup_target_diagnostic(client: Herdr, error: HerdrError, operation: str,
     try:
         client.json(*pane_call, timeout=3)
     except HerdrError as exc:
-        observation = ("同一 Herdr 会话当前找不到该窗格。" if _error_body(exc).get("code") == "pane_not_found"
+        observation = ("同一 Herdr 会话当前找不到该窗格。" if herdr_error_body(exc).get("code") == "pane_not_found"
                        else "无法核实该窗格；请查看下方命令的实际返回。")
     else:
         try:
