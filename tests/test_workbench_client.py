@@ -8,6 +8,23 @@ import pytest
 from superaris import client as transport
 
 
+@pytest.mark.parametrize("name", ["claude", "codex", "agy"])
+def test_foreground_recognizes_native_client_without_argv(tmp_path, name):
+    process = {"name": name, "pid": 42, "cwd": str(tmp_path)}
+    info = {"foreground_processes": [process, {"name": "node", "pid": 43, "cwd": str(tmp_path)}]}
+    assert transport.foreground(info, name) == {"kind": name, "pid": 42, "cwd": str(tmp_path.resolve())}
+
+
+@pytest.mark.parametrize("fields", [
+    {"name": "node", "pid": 42},
+    {"name": "claude"},
+    {"name": "claude", "pid": 42, "argv": ["unrelated"]},
+])
+def test_process_name_requires_native_identity_and_never_overrides_argv(tmp_path, fields):
+    with pytest.raises(transport.HerdrError, match="Expected one recognizable"):
+        transport.foreground({"foreground_processes": [{"cwd": str(tmp_path), **fields}]}, "claude")
+
+
 def test_missing_herdr_no_install_never_invokes_installer_or_server(tmp_path, monkeypatch):
     monkeypatch.setattr(transport.shutil, "which", lambda name: None)
 

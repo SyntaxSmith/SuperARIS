@@ -141,6 +141,9 @@ def foreground(info: dict, kind: str | None = None) -> dict:
     matches = []
     for item in info.get("foreground_processes", []):
         argv = item.get("argv") or []
+        # Herdr on Linux can omit argv for recognized native clients.
+        if not argv and isinstance(item.get("pid"), int) and item["pid"] > 0 and item.get("name"):
+            argv = [item["name"]]
         if not argv or not item.get("cwd"):
             continue
         executable = Path(argv[0]).name.lower()
@@ -166,7 +169,7 @@ def foreground(info: dict, kind: str | None = None) -> dict:
     return matches[0]
 
 
-def _error_body(error: HerdrError) -> dict:
+def herdr_error_body(error: HerdrError) -> dict:
     try:
         body = json.loads(str(error))
     except ValueError:
@@ -180,7 +183,7 @@ def _error_body(error: HerdrError) -> dict:
 def startup_target_diagnostic(client: Herdr, error: HerdrError, operation: str,
                               pane: str, kind: str, language: str) -> str | None:
     """Describe this startup failure using only observations of the same target."""
-    original = _error_body(error)
+    original = herdr_error_body(error)
     code = original.get("code")
     if code not in ("agent_not_found", "agent_pane_not_found"):
         return None
@@ -191,7 +194,7 @@ def startup_target_diagnostic(client: Herdr, error: HerdrError, operation: str,
     try:
         client.json(*pane_call, timeout=3)
     except HerdrError as exc:
-        observation = ("同一 Herdr 会话当前找不到该窗格。" if _error_body(exc).get("code") == "pane_not_found"
+        observation = ("同一 Herdr 会话当前找不到该窗格。" if herdr_error_body(exc).get("code") == "pane_not_found"
                        else "无法核实该窗格；请查看下方命令的实际返回。")
     else:
         try:
@@ -232,6 +235,13 @@ def verify_owner(client: Herdr, role: dict, project: Path) -> dict:
     agent = client.json("agent", "get", role["pane_id"])["agent"]
     if agent.get("pane_id") != role["pane_id"] or agent.get("agent") != role["harness"]:
         raise OwnerVerificationError("Recorded pane occupant changed; explicit owner handoff is required", "changed")
+    if role.get("terminal_id") and agent.get("terminal_id") != role["terminal_id"]:
+        raise OwnerVerificationError("Recorded pane now points to a different terminal", "changed")
+    # Herdr clears the pending name at its startup deadline. A different live
+    # name, however, conflicts with an original launch that has no pinned PID.
+    if (role.get("created") and not role.get("pid") and role.get("name")
+            and agent.get("name") and agent["name"] != role["name"]):
+        raise OwnerVerificationError("Original launch name changed; inspect the pane before rebinding", "changed")
     info = client.json("pane", "process-info", "--pane", role["pane_id"])["process_info"]
     try:
         live = foreground(info, role["harness"])

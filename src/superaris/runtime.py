@@ -9,7 +9,7 @@ import shutil
 import subprocess
 import sys
 
-from .client import Herdr, HerdrError, foreground, startup_target_diagnostic, verify_owner
+from .client import Herdr, HerdrError, foreground, herdr_error_body, startup_target_diagnostic, verify_owner
 from .context import prepare_context
 from .delivery import deliver
 from .state import directory, launch_lock, read, write
@@ -78,6 +78,26 @@ def _startup_target(client, operation: str, pane: str, kind: str, language: str)
             if diagnostic is not None:
                 raise HerdrError(diagnostic) from exc
         raise
+
+
+def _start_herdr_role(client, record, project, native, language):
+    pane, kind = record["pane_id"], record["harness"]
+    try:
+        with _startup_target(client, "agent start", pane, kind, language):
+            client.json("agent", "start", record["name"], "--kind", kind, "--pane", pane,
+                        "--timeout", "120000", "--", *native, timeout=125)
+    except HerdrError as exc:
+        if kind == "codex" or herdr_error_body(exc).get("code") != "timeout":
+            raise
+        # Claude and AGY receive their initial prompt in argv. A long first turn
+        # can outlast Herdr's readiness wait. Never replay that prompt.
+        record["delivery"].update(phase="unknown", error=str(exc))
+        live = verify_owner(client, record, project)
+        if live["status"] != "working" or not live["pid"]:
+            raise
+        return live
+    with _startup_target(client, "agent get", pane, kind, language):
+        return verify_owner(client, record, project)
 
 
 def start(plan: dict, args, *, stop_event=None) -> dict:
@@ -330,14 +350,15 @@ def start(plan: dict, args, *, stop_event=None) -> dict:
                     tab = created["tab"]["tab_id"]
                     current["tab_id"] = tab
                     client.json("tab", "rename", tab, f"{brand} · {workbench_title}")
-                    pane = created["root_pane"]["pane_id"]
+                    pane_info = created["root_pane"]
                 elif placement == "tab":
                     created = client.json("tab", "create", "--workspace", current["workspace_id"], "--cwd", str(project), "--label", f"{brand} · {role_title}", "--no-focus")
-                    pane = created["root_pane"]["pane_id"]
+                    pane_info = created["root_pane"]
                 else:
                     split_from, direction = placement
                     created = client.json("pane", "split", split_from, "--direction", direction, "--cwd", str(project), "--no-focus")
-                    pane = created["pane"]["pane_id"]
+                    pane_info = created["pane"]
+                pane = pane_info["pane_id"]
                 client.json("pane", "rename", pane, f"{role_title} · {harness_label}")
                 name = _agent_name(project, role, client.snapshot().get("agents", []))
             record = {"pane_id": pane, "harness": kind, "name": name, "created": True,
@@ -347,6 +368,8 @@ def start(plan: dict, args, *, stop_event=None) -> dict:
                       "pending_context": context["packet"], "delivery": {"phase": "prepared", "packet": context["packet"]}}
             if host == "rex":
                 record.update(host="rex", launch_phase="attempting")
+            elif pane_info.get("terminal_id"):
+                record["terminal_id"] = pane_info["terminal_id"]
             current["roles"][role] = record
             save_binding(project, current)  # Retain delivery target before starting; never duplicate after timeout.
             try:
@@ -363,11 +386,7 @@ def start(plan: dict, args, *, stop_event=None) -> dict:
                     save_binding(project, current)
                     current["roles"][role] = client.wait_owner(record, project)
                 else:
-                    with _startup_target(client, "agent start", pane, kind, language):
-                        client.json("agent", "start", name, "--kind", kind, "--pane", pane, "--timeout", "120000", "--",
-                                    *native, timeout=125)
-                    with _startup_target(client, "agent get", pane, kind, language):
-                        current["roles"][role] = verify_owner(client, record, project)
+                    current["roles"][role] = _start_herdr_role(client, record, project, native, language)
                 if kind == "codex":
                     # Separate startup readiness from a potentially long first task.
                     # The brand-new pane has no earlier user input; still inspect its surface.
@@ -379,7 +398,7 @@ def start(plan: dict, args, *, stop_event=None) -> dict:
                         continue
                     submitted = _submit_context(client, project, current, role, initial=True)
                     current["roles"][role]["initial_delivery"] = submitted
-                else:
+                elif current["roles"][role]["delivery"]["phase"] == "attempting":
                     current["roles"][role]["delivery"]["phase"] = "submitted"
             except HerdrError as exc:
                 # The CLI may already have launched. Preserve the target and report the real failure.
