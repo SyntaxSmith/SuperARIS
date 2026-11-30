@@ -206,7 +206,10 @@ def _navigation(project, role, harness, task, scopes, repo, run, skill_index, or
             "Own the project goal, authorization and acceptance gates, executing directly within scope "
             "or delegating engineering and independent research/writing work in parallel. Inspect returned "
             "proposals and empirical artifacts to decide the next authorized assignments, and ground result "
-            "claims in verified evidence."
+            "claims in verified evidence. When the user requests a change to a teammate's result, "
+            "send the concrete revision to the same worker through its original session or MCP thread, "
+            "then check the revised artifact against the requested change. Answer questions about the "
+            "result from the evidence first. Take over execution when the user asks or a handoff is needed."
         ),
         "engineer": "Implement and run authorized experiments or checks; produce artifacts, reproducible evidence and factual handoffs for the owner.",
         "writer": (
