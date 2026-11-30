@@ -109,3 +109,5 @@ On reconnect, omitted task/skills/recovery/scope preserve the original inputs;
 `--clear-recovery` explicitly empties recovery inputs. Main identity changes
 require an ownership decision, not automatic takeover. Do not run competing
 launchers against the same project or submit an existing human draft.
+
+If the original Rex sessions were closed, see [Rebuild a closed Rex team](REX.md#rebuild-a-closed-team).

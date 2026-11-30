@@ -24,6 +24,14 @@ Delivery to an explicitly automation-owned Codex or AGY role pastes the prompt, 
 
 `superaris start` without `--no-attach` focuses the main block and asks the Rex app to show its session. That needs Rex's Remote Control setting; when it is off SuperARIS prints the session to open instead and changes no settings.
 
+## Rebuild a closed team
+
+Run `superaris start PROJECT` as usual. If the original Rex server confirms that every session belonging to the team is gone, answer `y` to recreate its roles, models, skills and write scopes. Enter cancels. Scripts can confirm with `--rebuild-missing`. If a session survives or the server is unavailable, the original binding remains in effect.
+
+The new agents wait for fresh assignments. SuperARIS archives the old binding and delivery records under `.aris/workbench/retired/` and deactivates old task watches. Their reports, context packets and project artifacts remain available.
+
+原 Rex 服务器确认团队的所有会话都已关闭时，运行 `superaris start PROJECT` 并输入 `y`，即可按原角色、模型、技能和写入范围重建。回车取消，脚本可用 `--rebuild-missing` 确认。新角色等待重新分工，旧任务停止监听，报告和项目文件保留在原处。临时断连或仍有团队会话存活时，保留原绑定。
+
 ## Limits
 
 - A restarted Rex server loses its blocks. The recorded team is then reported as changed; SuperARIS does not adopt new processes in its place.

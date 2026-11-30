@@ -3,6 +3,11 @@
 language = "zh"
 
 _EN = {
+    "原 Rex 会话已关闭。用 --rebuild-missing 按原配置重建，所有角色将等待新分工。":
+        "The original Rex sessions are gone. Use --rebuild-missing to rebuild the saved team and wait for fresh assignments.",
+    "原 Rex 会话已关闭。按原配置重建工作台，并让所有角色等待新分工？[y/N]":
+        "The original Rex sessions are gone. Rebuild the saved team and wait for fresh assignments? [y/N]",
+    "原工作台记录已归档至 {archive}": "Archived the previous workbench records in {archive}",
     "数学主研": "Research lead",
     "构造与计算": "Construction & computation",
     "证明与推导": "Proof & derivation",
