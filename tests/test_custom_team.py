@@ -72,7 +72,7 @@ def test_custom_without_codex_selects_models_and_same_host_plan(monkeypatch, tmp
     assert "All current combinations require Codex" not in output
 
 
-@pytest.mark.parametrize("client,number", [("claude", "2"), ("agy", "3")])
+@pytest.mark.parametrize("client,number", [("claude", "2"), ("agy", "3"), ("pi", "4")])
 def test_one_installed_client_can_fill_all_three_roles(monkeypatch, tmp_path, client, number):
     selection, _ = select(monkeypatch, tmp_path,
                           ["2", str(tmp_path), "1", "4", number, number, number, "", "", "", "", "", "1"],

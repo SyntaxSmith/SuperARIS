@@ -83,7 +83,7 @@ def start_block(session, label, options, placement="placed"):
         "foreground": {"pid": pid, "name": kind, "argv0": command[0] if command else "-zsh",
                        "path": command[0] if command else "/bin/zsh", "cwd": options.get("cwd") or state["home"]},
         "ancestors": [{"pid": pid - 500, "name": "zsh", "argv0": "-zsh", "path": "/bin/zsh", "cwd": options.get("cwd")}]}
-    app = {"codex": "codex", "claude": "claude-code", "agy": "antigravity"}.get(kind)
+    app = {"codex": "codex", "claude": "claude-code", "agy": "antigravity", "pi": "pi"}.get(kind)
     if app and state.get("report_status", True):
         record["records"] = [{"state": "idle", "app": app, "effective_app": app, "updated_at": tick(),
                               "owner": {"pid": pid, "name": kind}}]
@@ -105,7 +105,7 @@ def find(session, block):
 
 def report(record, value, **extra):
     owner = record["process"]["foreground"]
-    app = {"codex": "codex", "claude": "claude-code", "agy": "antigravity"}.get(owner["name"].split(".")[0])
+    app = {"codex": "codex", "claude": "claude-code", "agy": "antigravity", "pi": "pi"}.get(owner["name"].split(".")[0])
     record["records"] = [{"state": value, "app": app, "effective_app": app, "updated_at": tick(),
                           "owner": {"pid": owner["pid"], "name": owner["name"]}, **extra}]
 
@@ -292,7 +292,7 @@ def agent_bin(folder: Path) -> Path:
     """Fake native CLIs on PATH; Rex runs them only in the fake server's state."""
     directory = folder / "agents"
     directory.mkdir(exist_ok=True)
-    for kind in ("codex", "claude", "agy"):
+    for kind in ("codex", "claude", "agy", "pi"):
         executable(directory / kind, "raise SystemExit('a fake Rex block never executes this agent')\n")
     return directory
 

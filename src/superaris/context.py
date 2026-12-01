@@ -13,13 +13,15 @@ import shutil
 from .dependencies import productcommand, resolve_aris_repo
 from .state import read
 from .mathrsi import resolve_profile, resource_index, prepare_guidance
+from .hosts import HOSTS, harnesses_for_host
 
 
 _PROJECT_FILES = (
     "AGENTS.override.md", "AGENTS.md", "CLAUDE.md", "GEMINI.md", "NEXT_SESSION.md", "HANDOFF.md",
     "RESEARCH_BRIEF.md",
 )
-_STARTUP_FILES = {"codex": "AGENTS.md", "claude": "CLAUDE.md", "agy": "GEMINI.md"}
+_STARTUP_FILES = {"codex": "AGENTS.md", "claude": "CLAUDE.md", "agy": "GEMINI.md", "pi": "AGENTS.md"}
+_PI_CONTEXT_FILES = ("AGENTS.override.md", "AGENTS.md", "AGENTS.MD", "CLAUDE.md", "CLAUDE.MD")
 _ENTRY_BEGIN = b"<!-- ARIS workbench recovery: begin -->"
 _ENTRY_END = b"<!-- ARIS workbench recovery: end -->"
 _LEGACY_RECOVERY_BINDING = (
@@ -84,6 +86,10 @@ def _native_roots(project: Path, harness: str) -> list[Path]:
     home = Path.home()
     if harness == "codex":
         return [project / ".agents/skills", home / ".codex/skills", home / ".agents/skills"]
+    if harness == "pi":
+        agent_dir = Path(os.environ.get("PI_CODING_AGENT_DIR") or home / ".pi/agent").expanduser()
+        # Leave project skills to Pi so declining trust also skips them in the packet.
+        return [agent_dir / "skills", home / ".agents/skills"]
     if harness == "claude":
         return [project / ".claude/skills", home / ".claude/skills"]
     # AGY must never mistake a Codex .agents mirror for its own native source.
@@ -93,7 +99,10 @@ def _native_roots(project: Path, harness: str) -> list[Path]:
 def _startup_entry(project: Path, harness: str, math_profile: bool = False) -> tuple[Path, Path]:
     """Wire the native project instruction convention without replacing user text."""
     entry = project / _STARTUP_FILES[harness]
-    if harness == "codex":
+    if harness == "pi":
+        # Don't create an AGENTS.md that would shadow Pi's existing instructions.
+        entry = next((project / name for name in _PI_CONTEXT_FILES if (project / name).is_file()), entry)
+    elif harness == "codex":
         override = project / "AGENTS.override.md"
         if override.exists() or override.is_symlink():
             actual_override = _within(override, project, "Native startup override")
@@ -101,6 +110,10 @@ def _startup_entry(project: Path, harness: str, math_profile: bool = False) -> t
                 entry = override
     source = _within(entry, project, "Native startup entry")
     original = source.read_bytes() if source.exists() else b""
+    if harness == "pi" and entry.name == "AGENTS.override.md" and not original:
+        # Filling an empty override would mask Codex's AGENTS.md in a mixed team.
+        # Pi still receives the recovery packet in its native startup prompt.
+        return entry, source
     block = _ENTRY_BEGIN + (
         "\n## ARIS project recovery\n\n"
         "At startup or after compact/restart, read the project recovery pointer "
@@ -236,7 +249,7 @@ def _navigation(project, role, harness, task, scopes, repo, run, skill_index, or
     host_instructions = f"Workbench host: **{workbench_host}**. Recover its original identity from launch.json; do not infer the host from the agent harness.\n\n"
     host_reference = None
     if workbench_host in {"orca", "rex"}:
-        resource_host = "codex" if harness == "codex" else "claude"
+        resource_host = "codex" if harness in {"codex", "pi"} else "claude"
         source = Path(__file__).resolve().parent / "resources" / resource_host / f"project-agent/references/{workbench_host}-host.md"
         host_reference = run / "workbench-host.md"
         shutil.copyfile(source, host_reference)
@@ -315,13 +328,16 @@ def prepare_context(
         raise ValueError(f"Project directory does not exist: {project}")
     if workbench_host is None:
         workbench_host = (read(_within(project / ".aris/workbench/launch.json", project, "Workbench binding"), {}) or {}).get("host", "herdr")
-    if workbench_host not in {"herdr", "orca", "rex"}:
+    if workbench_host not in HOSTS:
         raise ValueError(f"Unsupported workbench host: {workbench_host!r}")
     role = _name(role, "role")
-    if harness not in {"codex", "claude", "agy"}:
+    if harness not in harnesses_for_host(workbench_host):
         raise ValueError(f"Unsupported harness: {harness!r}")
     repo = Path(repo).expanduser().resolve() if repo is not None else resolve_aris_repo()
-    host_root = repo / "skills" / "skills-codex" if harness == "codex" else repo / "skills"
+    # ARIS has no separate Pi distribution; use its portable Agent Skills mirror
+    # as a fallback after the user's Pi/project skill directories.
+    codex_compatible = harness in {"codex", "pi"}
+    host_root = repo / "skills" / "skills-codex" if codex_compatible else repo / "skills"
     host_root = _within(host_root, repo, "Skill host directory")
     research_profile = resolve_profile(project)
     math_profile = research_profile if research_profile and research_profile["profile"] == "mathrsi" else None
@@ -332,7 +348,7 @@ def prepare_context(
     for skill in selected:
         candidates = [root / skill for root in roots]
         if skill == "project-agent":
-            resource_host = "codex" if harness == "codex" else "claude"
+            resource_host = "codex" if codex_compatible else "claude"
             candidates.append(Path(__file__).resolve().parent / "resources" / resource_host / skill)
         candidates.append(host_root / skill)
         chosen = next((candidate for candidate in candidates if candidate.exists() or candidate.is_symlink()), candidates[-1])
@@ -354,7 +370,7 @@ def prepare_context(
         raise ValueError(f"Shared references are missing for {harness}: {shared}")
     if sources:
         _check_tree(shared)
-    parent_shared = repo / "skills/shared-references" if harness == "codex" else shared
+    parent_shared = repo / "skills/shared-references" if codex_compatible else shared
     parent_shared = _within(parent_shared, repo, "Parent shared references")
     if not parent_shared.is_dir():
         raise ValueError(f"Parent shared references are missing: {parent_shared}")

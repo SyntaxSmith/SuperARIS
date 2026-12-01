@@ -9,7 +9,7 @@ variable. Do not locate the product under `$ARIS_REPO/tools/` or require
 ## Source and requirements
 
 The runtime requires Python ≥3.10 on macOS, Linux or native Windows, a supported workbench
-(Herdr by default, or Orca), and the selected native CLIs. For Orca-specific
+(Herdr by default, or Orca or Rex), and the selected native CLIs. For Orca-specific
 terminal/runtime checks read [orca-host.md](orca-host.md). On Windows use Windows Terminal / PowerShell;
 Herdr supplies ConPTY panes, and SuperARIS uses kernel file locks, raw NDJSON
 named pipes and a detached receiver. For a Herdr-bound launch, confirmed startup can install missing
@@ -75,7 +75,7 @@ argument and substantive prose. Collaborators read their own context and wait
 for an assignment from main. Once assigned, independent research can run
 alongside engineering.
 The presets are shortcuts, not restrictions: Custom team independently selects Codex,
-CC or AGY for each role and keeps separate sessions/models. At least one installed
+CC, AGY or Pi (Herdr/Rex) for each role and keeps separate sessions/models. At least one installed
 agent client is enough, without requiring Codex. For example:
 
 ```bash
@@ -85,7 +85,7 @@ superaris start /path/to/project --role main=agy --role engineer=claude --role w
 Add `--host orca` for a new Orca workbench. Main owns goals, delegation,
 acceptance and follow-up; it may also execute or code within authorization and
 its write scope. Explicitly automation-owned Codex and Herdr AGY roles support
-automatic continuation when idle with a verified empty input. CC and Orca AGY
+automatic continuation when idle with a verified empty input. Pi, CC and Orca AGY
 follow-up remains visible-notice based. Use the existing `control` handoff or
 new-role `--automation-owned` option; choosing AGY alone grants no automation.
 Ordinary reentry retains recorded or pending membership. Repeat `--only-role`
@@ -126,7 +126,7 @@ Role-local role/navigation/recovery files and exact `skill_index` point to
 host-correct material. `.aris/workbench/RECOVERY.md` points to original project
 records and the binding; `context/ROLE/LATEST_PREPARED.md` locates preparation,
 not delivery, active assignment or acceptance. Native project instruction
-pointers retain user text (Codex AGENTS/override precedence, CC CLAUDE, AGY
+pointers retain user text (Codex and Pi AGENTS/override precedence, CC CLAUDE, AGY
 GEMINI). Current sessions must explicitly reread them; no permanent model
 memory is promised. Keep original owners, wiki/task records, pauses and budgets.
 

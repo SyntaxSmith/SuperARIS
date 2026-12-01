@@ -3,7 +3,7 @@
 Run `superaris` in an interactive terminal; `superaris start` without a project
 opens the same wizard. Noninteractive input/EOF exits or displays usage without
 starting a model. The wizard selects UI language, project, available clients,
-models, layout and optional task before confirmation. The three recommended presets are shortcuts; **Custom team** chooses Codex, Claude Code or Antigravity independently for main, engineer and writer. Any one installed agent client is enough for a custom team; each role has a separate session and model choice. The visible `writer` role is **Research & Writing**. A new empty task waits.
+models, layout and optional task before confirmation. The three recommended presets are shortcuts; **Custom team** chooses Codex, Claude Code, Antigravity, or Pi (Herdr and Rex) independently for main, engineer and writer. Any one installed agent client is enough for a custom team; each role has a separate session and model choice. The visible `writer` role is **Research & Writing**. A new empty task waits.
 UI language changes product text and new readable labels, not paper/task
 language, native client UI or skill bodies. It is saved on confirmed startup
 in the existing project binding; cancellation does not save a new preference.
@@ -82,7 +82,7 @@ marks new dedicated roles only; it never elevates an adopted owner. Explicitly
 automation-owned Codex roles and Herdr or Rex AGY roles support automatic follow-up
 when the original owner is idle and its verified input is empty. Herdr AGY uses
 the existing live TUI and receiver; it does not start a second headless writer.
-CC and Orca AGY follow-up remain notice-based. The input guard is best effort,
+Pi, CC and Orca AGY follow-up remain notice-based. The input guard is best effort,
 not atomic against concurrent human typing.
 
 ```bash
@@ -109,3 +109,33 @@ On reconnect, omitted task/skills/recovery/scope preserve the original inputs;
 `--clear-recovery` explicitly empties recovery inputs. Main identity changes
 require an ownership decision, not automatic takeover. Do not run competing
 launchers against the same project or submit an existing human draft.
+
+## Pi
+
+Install [Pi](https://pi.dev/), ensure `pi` is on PATH, and configure your
+provider in Pi (for example with `/login`). Choose **Custom team** on Herdr
+or Rex, or start an individual Pi role from the CLI:
+
+```bash
+superaris start "/path/to/project" --role main=pi --only-role main --plan
+```
+
+Remove `--plan` to launch. Add `--host rex` for a new Rex project, or repeat
+`--role` to mix clients or make an all-Pi team. Optional
+`--model main=provider/model` is passed to Pi unchanged; otherwise it uses its
+own default. Existing bindings keep their original roles and host.
+
+New Pi roles get the ARIS packet as a native startup prompt. Pi handles its
+own login, project trust and MCP settings; SuperARIS does not approve prompts
+or change those settings. Context preparation preserves Pi's existing project
+instruction file and checks the Pi agent directory's `skills/` and user
+`~/.agents/skills` before falling back to bundled coordination resources and the
+ARIS Codex skill mirror. Project skills under `.pi/skills` or `.agents/skills`
+stay under Pi's native trust controls and are not copied into the role packet.
+Individual skills still need the capabilities their instructions require.
+
+Later assignments and results arrive as notices, even with
+`--automation-owned`. Read the notice in the workbench (or in
+`.aris/workbench/NOTICES.md` on Rex), then ask Pi to read the referenced
+packet or report. SuperARIS does not type into Pi's composer. Orca launch
+and SuperARIS usage aggregation for Pi are not supported.

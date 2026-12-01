@@ -6,8 +6,15 @@ from pathlib import Path
 import shutil
 import sys
 
+
 HOSTS = ("herdr", "orca", "rex")
 GUI_HOSTS = ("orca", "rex")  # Native apps; startup waits for explicit readback.
+HARNESSES = ("codex", "claude", "agy", "pi")
+
+
+def harnesses_for_host(host: str) -> tuple[str, ...]:
+    # Orca's native terminal launcher is a separate, fixed set of integrations.
+    return ("codex", "claude", "agy") if host == "orca" else HARNESSES
 
 
 def selected_host(bound: dict, requested: str | None = None) -> str:

@@ -22,7 +22,7 @@ from .rex_exec import abandon, execute, lifeline, spawn
 
 TERMINAL = "com.superlogical.terminal.shell"
 MIN_API_REVISION = 18  # Tested Rex 0.1.0-preview.21; older servers lack the methods used here.
-STATUS_APPS = {"codex": "codex", "claude-code": "claude", "antigravity": "agy"}
+STATUS_APPS = {"codex": "codex", "claude-code": "claude", "antigravity": "agy", "pi": "pi"}
 STATES = {"idle", "working", "done", "blocked", "error"}
 WAKE_EVENTS = {"program_status_changed", "program_status_removed", "child_exited"}
 NOTIFY = ("import sys\nsys.stdout.write('\\x1b]777;notify;' + sys.argv[1] + ';' + sys.argv[2] + '\\x07')\n"

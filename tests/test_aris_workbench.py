@@ -197,6 +197,9 @@ elif args[:2] == ["agent", "start"]:
             agent["cwd"] = str(Path(state["project"]).parent)
         elif scenario == "unknown_process":
             agent["process_name"] = "unknown"
+    elif kind == "pi" and state.get("timeout_pi_status"):
+        state["agents"][name]["agent_status"] = state["timeout_pi_status"]
+    if (kind == "claude" and state.get("timeout_claude")) or (kind == "pi" and state.get("timeout_pi_status")):
         save()
         print(json.dumps({"id": "cli:agent:start", "error": {"code": "timeout", "message": "timed out waiting for agent startup"}}))
         raise SystemExit(1)
@@ -206,8 +209,9 @@ elif args[:2] in (["agent", "get"], ["pane", "get"]):
 elif args[:2] == ["pane", "process-info"]:
     agent = owner(option("--pane"))
     output({"process_info": {"pane_id": agent["pane_id"], "foreground_processes": [{
-        **({"argv": agent["argv"]} if "argv" in agent else {}), "cwd": agent["cwd"], "pid": agent["pid"],
-        "name": agent.get("process_name", agent["agent"]),
+        **({"argv0": "pi"} if agent["agent"] == "pi" else {"argv": agent["argv"]} if "argv" in agent else {}),
+        "cwd": agent["cwd"], "pid": agent["pid"],
+        "name": agent.get("process_name", "node" if agent["agent"] == "pi" else agent["agent"]),
     }]}})
 elif args[:2] == ["agent", "read"]:
     owner(args[2])
@@ -242,7 +246,7 @@ def fake_herdr(tmp_path, project):
     }))
     binaries = tmp_path / "bin"
     binaries.mkdir()
-    for kind in ("codex", "claude", "agy"):
+    for kind in ("codex", "claude", "agy", "pi"):
         harness = binaries / kind
         harness.write_text(f"#!{sys.executable}\nraise SystemExit('native harness must not execute in tests')\n")
         harness.chmod(0o755)

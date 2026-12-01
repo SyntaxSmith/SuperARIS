@@ -29,6 +29,7 @@ def _pending_signals(project: Path, client: Herdr) -> list[dict]:
         context = role.get("context", {})
         packet = context.get("packet")
         if (role.get("automation_owned") and delivery.get("phase") == "visible_notice"
+                and automatic_input_supported(client, role)
                 and not delivery.get("receipt", {}).get("revoke_automation") and packet and context.get("prompt")):
             signals.append({"id": f"context-{name}-{Path(packet).parent.name}",
                             "reason": "context awaiting safe input", "prompt": context["prompt"],

@@ -51,6 +51,8 @@ def _native_args(kind: str, project: Path, prompt: str | None, model: str | None
         args += ["--model", model]
     if kind == "codex":
         args += ["--cd", str(project)]
+    elif kind == "pi" and prompt:
+        return [*args, "--", prompt]
     elif kind == "agy" and prompt:
         args += ["--prompt-interactive", prompt]
         return args
@@ -89,13 +91,16 @@ def _start_herdr_role(client, record, project, native, language):
     except HerdrError as exc:
         if kind == "codex" or herdr_error_body(exc).get("code") != "timeout":
             raise
-        # Claude and AGY receive their initial prompt in argv. A long first turn
+        # Non-Codex clients receive the initial prompt in argv. A long first turn
         # can outlast Herdr's readiness wait. Never replay that prompt.
         record["delivery"].update(phase="unknown", error=str(exc))
         live = verify_owner(client, record, project)
-        if live["status"] != "working" or not live["pid"]:
+        if not live["pid"]:
             raise
-        return live
+        record.update(live)  # Keep the verified owner even if startup remains blocked.
+        if live["status"] != "working":
+            raise
+        return record
     with _startup_target(client, "agent get", pane, kind, language):
         return verify_owner(client, record, project)
 
@@ -273,7 +278,7 @@ def start(plan: dict, args, *, stop_event=None) -> dict:
             context = prepare_context(project, role, kind, selected["task"], selected["skills"],
                                       selected["recovery"], aris_repo, [selected["write_scope"]], **({"workbench_host": host} if host != "herdr" else {}))
             _exclude_writers(context, role, collaborator_scopes)
-            harness_label = {"codex": "Codex", "claude": "Claude Code", "agy": "Antigravity"}[kind]
+            harness_label = {"codex": "Codex", "claude": "Claude Code", "agy": "Antigravity", "pi": "Pi"}[kind]
             if host == "orca":
                 record = {"host": "orca", "harness": kind, "created": True,
                           "automation_owned": args.automation_owned, "context": context,

@@ -61,9 +61,9 @@ def confirm_profile(project: Path, proposed: dict | None, *, bound: bool) -> dic
 def resource_index(profile: dict, harness: str) -> dict[str, str]:
     root = Path(profile['repo'])
     # MathRSI's own workflows are shared; its bundled ARIS dependencies have a
-    # separate Codex mirror. Never label the Claude ARIS copy as Codex-native.
+    # separate Codex mirror. Pi uses that same Agent Skills source as a fallback.
     shared = root / 'base/skills'
-    support = shared / 'skills-codex' if harness == 'codex' else shared
+    support = shared / 'skills-codex' if harness in {'codex', 'pi'} else shared
     entries = {p.parent.name: str(p) for p in sorted(shared.glob('mathrsi-*/SKILL.md'))}
     for name in ('research-wiki', 'proof-writer', 'proof-checker', 'lean-formalize'):
         path = support / name / 'SKILL.md'

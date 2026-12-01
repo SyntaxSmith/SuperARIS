@@ -8,6 +8,7 @@ import shutil
 import unicodedata
 
 from .platform import WINDOWS
+from .hosts import harnesses_for_host
 from . import ui
 from .ui import tr
 
@@ -28,7 +29,7 @@ class Selection:
     ui_language: str = "zh"
 
 
-LABELS = {"codex": "Codex", "claude": "Claude Code（CC）", "agy": "Antigravity（AGY）"}
+LABELS = {"codex": "Codex", "claude": "Claude Code（CC）", "agy": "Antigravity（AGY）", "pi": "Pi"}
 ROLES = ui.ROLE_LABELS
 HOST_LABELS = {"herdr": "Herdr", "orca": "Orca", "rex": "Rex"}
 COMBINATIONS = [
@@ -66,7 +67,7 @@ def choose(prompt: str, options: list[str], default: int = 1) -> int:
 
 def capabilities() -> dict[str, str | None]:
     from .hosts import discover_orca, discover_rex
-    available = {kind: shutil.which(kind) for kind in ("herdr", "codex", "claude", "agy", "brew")}
+    available = {kind: shutil.which(kind) for kind in ("herdr", *LABELS, "brew")}
     found = discover_orca()
     available.update(orca=found.get("cli"), orca_app=found.get("app"), rex=discover_rex().get("cli"))
     return available
@@ -110,10 +111,10 @@ def recovery_capabilities(available: dict, bound: dict) -> dict:
 
 
 
-def show_capabilities(available: dict) -> None:
+def show_capabilities(available: dict, host: str = "herdr") -> None:
     print(tr("\n本机客户端命令："))
-    for kind in ("codex", "claude", "agy"):
-        print(f"  {tr(LABELS[kind])}{tr('：')}{tr('已找到' if available[kind] else '未找到')}")
+    for kind in harnesses_for_host(host):
+        print(f"  {tr(LABELS[kind])}{tr('：')}{tr('已找到' if available.get(kind) else '未找到')}")
     print(tr("登录与模型设置由各自客户端处理；CC 使用你的已有配置。"))
 
 
@@ -185,14 +186,14 @@ def select_model(role: str, kind: str, previous: str | None) -> str | None:
         print(tr("请输入原生 CLI 支持的模型 ID，或 b 返回项目选择。"))
 
 
-def select_custom_roles(available: dict, previous: dict[str, str]) -> list[tuple[str, str]]:
-    kinds = list(LABELS)
+def select_custom_roles(available: dict, previous: dict[str, str], host: str = "herdr") -> list[tuple[str, str]]:
+    kinds = harnesses_for_host(host)
     selected = []
     for role in ROLES:
         options = [tr(LABELS[kind]) + (tr("（未找到，暂不可用）") if not available.get(kind) else "")
                    for kind in kinds]
         default = previous.get(role)
-        if not available.get(default):
+        if default not in kinds or not available.get(default):
             default = next(kind for kind in kinds if available.get(kind))
         while True:
             choice = choose(tr("{role} — 客户端", role=ui.role_label(role)), options, kinds.index(default) + 1)
@@ -212,7 +213,7 @@ def _preview_pad(text: str, width: int) -> str:
 
 def layout(roles: list[tuple[str, str]], profile: str = "aris") -> None:
     print(tr("\n分工与布局预览："))
-    clients = {role: {"claude": "CC", "codex": "Codex", "agy": "AGY"}[kind] for role, kind in roles}
+    clients = {role: {"claude": "CC", "codex": "Codex", "agy": "AGY", "pi": "Pi"}[kind] for role, kind in roles}
     label = ui.mathrsi_role_label if profile == "mathrsi" else lambda role: tr({"main": "主会话", "engineer": "工程", "writer": "研究与写作"}.get(role, role))
     main = label("main") + " / " + clients.get("main", "")
     engineer = label("engineer") + " / " + clients.get("engineer", "")
@@ -363,17 +364,17 @@ def run(*, default_profile: str = "aris") -> Selection | None:
                 resolve_profile(project, profile)
 
             print(tr("\n[2/4] 客户端组合与模型"))
-            show_capabilities(available)
+            show_capabilities(available, host)
             options = []
             usable = []
             for label, _, roles in COMBINATIONS:
                 missing = [tr(LABELS[kind]) for kind in dict.fromkeys(kind for _, kind in roles) if not available[kind]]
                 usable.append(not missing)
                 options.append(tr(label) + (tr("（缺少 {missing}，暂不可用）", missing=(", " if ui.language == "en" else "、").join(missing)) if missing else ""))
-            usable.append(any(available.get(kind) for kind in LABELS))
+            usable.append(any(available.get(kind) for kind in harnesses_for_host(host)))
             options.append(tr("自定义团队（分别选择三个角色的客户端）"))
             if not any(usable):
-                print(tr("未找到可用的 Agent 客户端。请安装 Codex、Claude Code 或 Antigravity 中至少一种，并完成其原生登录。"))
+                print(tr("未找到可用的 Agent 客户端。请安装所选工作台支持的客户端中至少一种，并完成其原生登录。"))
                 return None
             print(tr("前三项是推荐预设；也可自定义每个角色。"))
             default = combo if usable[combo - 1] else usable.index(True) + 1
@@ -386,7 +387,7 @@ def run(*, default_profile: str = "aris") -> Selection | None:
                 _, preset, roles = COMBINATIONS[combo - 1]
             else:
                 preset = None
-                roles = select_custom_roles(available, custom_roles)
+                roles = select_custom_roles(available, custom_roles, host)
             chosen = {}
             for role, kind in roles:
                 value = select_model(role, kind, models.get((role, kind)))
@@ -418,6 +419,8 @@ def run(*, default_profile: str = "aris") -> Selection | None:
             print(tr("将打开所选工作台，加载项目与 ARIS 技能，并接收协作者后续结果。"))
             if any(kind == "claude" for _, kind in roles):
                 print(tr("CC 收到后续结果时会提示你查看。"))
+            if any(kind == "pi" for _, kind in roles):
+                print(tr("Pi 使用自己的登录和信任设置；后续结果通过通知交付，不会自动输入。"))
             if any(kind == "agy" for _, kind in roles):
                 print({"herdr": tr("AGY 默认通过通知收件；Herdr 中显式交给自动化后，可在已验证的空闲空输入框接续。"),
                        "rex": tr("AGY 默认通过通知收件；Rex 中显式交给自动化后，可在已验证的空闲空输入框接续。"),

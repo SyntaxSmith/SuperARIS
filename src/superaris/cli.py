@@ -72,7 +72,7 @@ def make_plan(args: argparse.Namespace) -> dict:
         raise ValueError("MathRSI options require --profile mathrsi for a new project")
     research_profile = resolve_profile(project, getattr(args, "profile", None),
                                        getattr(args, "mathrsi_repo", None), getattr(args, "mathrsi_plugin", None))
-    from .hosts import selected_host
+    from .hosts import HARNESSES, harnesses_for_host, selected_host
     host = selected_host(current, getattr(args, "host", None))
     pending = current.get("pending_start", {})
     remembered = ({item["role"]: item for item in pending.get("roles", [])}
@@ -97,8 +97,11 @@ def make_plan(args: argparse.Namespace) -> dict:
     selected = args.only_role if args.only_role is not None else list(roles)
     if (set(selected) | models.keys() | role_tasks.keys() | scopes.keys()) - roles.keys():
         raise ValueError("role/model selection names a role outside the preset or --role entries")
-    if any(kind not in {"codex", "claude", "agy"} for kind in roles.values()):
-        raise ValueError("supported harnesses: codex, claude, agy")
+    if any(kind not in HARNESSES for kind in roles.values()):
+        raise ValueError(f"supported harnesses: {', '.join(HARNESSES)}")
+    allowed = harnesses_for_host(host)
+    if any(roles[role] not in allowed for role in selected):
+        raise ValueError(f"Pi is not supported on the {host} workbench; use Herdr or Rex for a new Pi project")
     return {
         "mode": "plan", "project": str(project), "session": args.session, "host": host,
         "preset": preset, "task": args.task or inherited.get("main", {}).get("task") or inherited.get("main", {}).get("inputs", {}).get("task") or "Recover this project and continue only its already authorized work.",
@@ -147,7 +150,8 @@ def parser(prog: str = "superaris") -> argparse.ArgumentParser:
     s.add_argument("--rex-bin", help="explicit Rex CLI; otherwise use PATH or the installed app's bundled CLI")
     s.add_argument("--owner", help="explicit existing main agent name/pane to adopt after verification")
     s.add_argument("--preset", choices=PRESETS, help="new-team mapping (default: codex); reconnect preserves the recorded team")
-    s.add_argument("--role", action="append", default=[], metavar="ROLE=HARNESS")
+    s.add_argument("--role", action="append", default=[], metavar="ROLE=HARNESS",
+                   help="choose codex, claude, agy, or pi (Pi on Herdr/Rex)")
     s.add_argument("--only-role", action="append", choices=None, help="activate only the listed roles; new teams default to main, engineer and writer")
     s.add_argument("--model", action="append", default=[], metavar="ROLE=MODEL")
     s.add_argument("--skill", action="append", default=[])

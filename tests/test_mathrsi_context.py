@@ -19,7 +19,7 @@ def release(tmp_path):
     return root
 
 
-@pytest.mark.parametrize('harness,role', [('codex', 'engineer'), ('claude', 'main'), ('agy', 'writer'), ('codex', 'custom-math')])
+@pytest.mark.parametrize('harness,role', [('codex', 'engineer'), ('claude', 'main'), ('agy', 'writer'), ('codex', 'custom-math'), ('pi', 'writer')])
 def test_release_context(tmp_path, monkeypatch, harness, role, release):
     monkeypatch.setenv('HOME', str(tmp_path / 'home'))
     project = tmp_path / 'problem'
@@ -33,7 +33,7 @@ def test_release_context(tmp_path, monkeypatch, harness, role, release):
     for text in ('single dispatcher', 'original per-problem wiki', 'full-domain coverage', 'native SuperARIS project-agent'):
         assert text in guidance
     assert result['skill_index']['mathrsi-prove'] == str(release / 'base/skills/mathrsi-prove/SKILL.md')
-    expected = 'base/skills/skills-codex' if harness == 'codex' else 'base/skills'
+    expected = 'base/skills/skills-codex' if harness in {'codex', 'pi'} else 'base/skills'
     assert result['skill_index']['proof-checker'] == str(release / expected / 'proof-checker/SKILL.md')
     assert 'mathrsi-ecc' in result['mathrsi_skill_index']
     assert result['mathrsi_skill_index']['mathrsi-prove'] in result['skill_files']
