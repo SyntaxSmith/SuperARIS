@@ -67,6 +67,15 @@ calls for a `blocked` report, not endless preparation. Main reads the compact
 evidence, reuses unchanged validation and decides the next authorized phase;
 it may execute that phase itself. No fixed planner/executor model is required.
 
+When the user revisits a teammate's result, keep the existing division of work.
+Answer questions such as “Why did the baseline lose?” from the evidence. For
+“The two runs had different budgets; compare them again at the same budget,”
+send that correction to the original engineer, even if the user omits their
+name. Include the first result, the condition to change, and what main will
+check on return. If the desired change is unclear, discuss it before commissioning
+another run. Take over when requested or when the work needs a handoff; record
+who will carry it forward. See [a second round with the same worker](receipts.md#revise-a-delegated-result).
+
 For a bounded units/formula clarification, register the waiting writer as the
 handle's owner and engineer as its worker; return a `reply` through that handle.
 This does not transfer shared-file ownership or final acceptance. See the

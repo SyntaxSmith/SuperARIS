@@ -623,3 +623,86 @@ def test_working_claude_timeout_requires_identity_before_continuing_or_redeliver
     after = json.loads(fake_herdr["state"].read_text())
     assert len([c for c in after["commands"] if c[:2] == ["agent", "start"]]) == 1
     assert not after.get("submissions")
+
+
+def test_cli_revision_roundtrip_reuses_engineer_and_original_task(project, fake_herdr):
+    """Two report rounds share one task; notification never counts as submission."""
+    def cli(command, *options):
+        result = invoke(command, project, "--herdr-bin", fake_herdr["binary"],
+                        *options, env=fake_herdr["env"])
+        assert result.returncode == 0, result.stderr
+        return json.loads(result.stdout)
+
+    task = project / "TASK.md"
+    task.write_text("Implement totals for the approved study, then correct reviewer findings.\n")
+    first = start(project, fake_herdr, "--preset", "cc-codex", "--only-role", "main",
+                  "--only-role", "engineer", "--automation-owned",
+                  "--task", "Coordinate the approved study and inspect engineering evidence.",
+                  "--role-task", "engineer=Implement totals from TASK.md; write totals-v1.txt.")
+    assert first.returncode == 0, first.stderr
+    launch = json.loads(first.stdout)
+    original_roles = launch["roles"]
+    assert original_roles["main"]["kind"] == "claude"
+    assert original_roles["engineer"]["kind"] == "codex"
+    main_packet = Path(original_roles["main"]["context"]["packet"])
+    main_bytes = main_packet.read_bytes()
+    original_task = task.read_bytes()
+    output_dir = Path(original_roles["engineer"]["inputs"]["write_scope"])
+    original = output_dir / "totals-v1.txt"
+    original.write_text("rows=2; total=7\n")
+
+    def watch(identifier, artifact):
+        return cli("watch", "--id", identifier, "--owner-role", "main",
+                   "--worker-role", "engineer", "--record", "TASK.md",
+                   "--deliverable", artifact, "--wait-for", "Read totals and independently recompute sum",
+                   "--query", "Read TASK.md and registered report files",
+                   "--next", "Correct any identified missing rows in the original engineering assignment")
+
+    watch("totals-first", str(original.relative_to(project)))
+    report1 = cli("report", "--id", "totals-first", "--outcome", "completed",
+                  "--message", "First computation: rows=2, total=7; totals-v1.txt is ready for checking")
+    receipt = project / "REVIEW.md"
+    receipt.write_text("Reviewer recomputed 3+4+5=12: row 3 (value 5) is missing from total 7. Revise TASK.md output.\n")
+    cli("acknowledge", "--id", "totals-first", "--evidence", "REVIEW.md")
+    revised_output = output_dir / "totals-v2.txt"
+    watch("totals-revision", str(revised_output.relative_to(project)))
+    before = json.loads(fake_herdr["state"].read_text())
+    feedback = "Read REVIEW.md: row 3 (value 5) was omitted; recompute 3+4+5=12 and write totals-v2.txt for TASK.md."
+    revised = start(project, fake_herdr, "--only-role", "engineer",
+                    "--role-task", "engineer=" + feedback)
+    assert revised.returncode == 0, revised.stderr
+    revised_launch = json.loads(revised.stdout)
+    assert revised_launch["session"] == launch["session"] == "isolated-test"
+    revised_roles = revised_launch["roles"]
+    engineer = revised_roles["engineer"]
+    assert engineer["pane_id"] == original_roles["engineer"]["pane_id"]
+    assert engineer["name"] == original_roles["engineer"]["name"]
+    assert feedback in Path(engineer["context"]["packet"]).read_text()
+    after = json.loads(fake_herdr["state"].read_text())
+    revision_commands = after["commands"][len(before["commands"]):]
+    assert not any(c[:2] == ["agent", "start"] for c in revision_commands)
+    submitted = [c for c in revision_commands if c[:2] == ["agent", "prompt"]]
+    assert len(submitted) == 1
+    assert submitted[0][2] == engineer["pane_id"]
+    assert len(after.get("submissions", [])) == len(before.get("submissions", [])) + 1
+    assert not any(c[:2] == ["notification", "show"] for c in revision_commands)
+    assert after["agents"] == before["agents"]
+    assert after["pane_count"] == before["pane_count"]
+    assert revised_roles["main"]["inputs"] == original_roles["main"]["inputs"]
+    assert main_packet.read_bytes() == main_bytes
+    assert task.read_bytes() == original_task
+    assert original.read_text() == "rows=2; total=7\n"
+    revised_output.write_text("rows=3; total=12\n")
+    report2 = cli("report", "--id", "totals-revision", "--outcome", "completed",
+                  "--message", "Corrected missing third row: rows=3, total=12; totals-v2.txt ready for independent check")
+    assert report1["report"] != report2["report"]
+    assert report1["message"] != report2["message"]
+    assert report1["acceptance"] == report2["acceptance"] == "not_evaluated"
+    assert Path(report1["report"]).is_file() and Path(report2["report"]).is_file()
+    assert revised_output.read_bytes() != original.read_bytes()
+    handles = project / ".aris/workbench/handles"
+    assert json.loads((handles / "totals-first.json").read_text())["active"] is False
+    assert json.loads((handles / "totals-revision.json").read_text())["record"] == str(task)
+    replay = start(project, fake_herdr, "--only-role", "engineer")
+    assert replay.returncode == 0, replay.stderr
+    assert json.loads(fake_herdr["state"].read_text())["submissions"] == after["submissions"]
