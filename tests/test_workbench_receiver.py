@@ -11,6 +11,7 @@ import time
 import pytest
 
 from superaris import receiver
+from superaris.state import read
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -161,7 +162,7 @@ def test_receiver_survives_launcher_exit_and_collects_late_report_once(managed_p
     reported = fixture.invoke("report", "--id", "late", "--outcome", "completed", "--message", "Ready for verification.")
     wait_until(lambda: fixture.late_notices())
     handle = fixture.project / ".aris/workbench/handles/late.json"
-    wait_until(lambda: json.loads(handle.read_text())["reports_seen"] == [reported["report"]])
+    wait_until(lambda: read(handle)["reports_seen"] == [reported["report"]])
     baseline = sum(args == ["api", "snapshot"] for args in fixture.commands())
     wait_until(lambda: sum(args == ["api", "snapshot"] for args in fixture.commands()) >= baseline + 2)
     assert len(fixture.late_notices()) == 1

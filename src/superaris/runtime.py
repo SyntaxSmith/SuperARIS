@@ -14,7 +14,7 @@ from .context import prepare_context
 from .delivery import deliver
 from .state import directory, launch_lock, read, write
 from .dependencies import resolve_aris_repo
-from .hosts import client_for_binding, identity_present, new_role_placement, selected_host
+from .hosts import client_for_binding, identity_present, new_role_placement, select_main_owner, selected_host
 from .mathrsi import confirm_profile
 from .ui import mathrsi_role_label, tr
 
@@ -123,7 +123,8 @@ def start(plan: dict, args, *, stop_event=None) -> dict:
                 raise ValueError("Herdr caller identity cannot authorize an Orca terminal; use its explicit owner handle")
         elif host == "rex":
             # An unstarted team may pin a new local server; recorded blocks may not.
-            server = client.ensure_ready(new=not old.get("roles"))
+            rebuilding = old.get("pending_start", {}).get("retired_binding")
+            server = client.ensure_ready(new=not old.get("roles") and not rebuilding)
             if args.caller_pane or args.caller_native_session:
                 raise ValueError("Herdr caller identity cannot authorize a Rex block; use its explicit owner block")
         else:
@@ -144,36 +145,10 @@ def start(plan: dict, args, *, stop_event=None) -> dict:
             current.update(host="rex", rex_bin=client.binary, execution_environment="local", rex_server=server["endpoint"],
                            rex_instance=server["instance_id"], rex_host=server["host_id"])
             client.bind(current)
-        if args.owner and "main" not in current["roles"]:
-            if host == "orca":
-                terminal = client.terminal(args.owner)
-                kind = {"codex": "codex", "claude": "claude", "antigravity": "agy"}.get(terminal.get("agentIdentity"))
-                if not kind:
-                    raise HerdrError("Selected Orca owner is not a supported native terminal agent")
-                agent = {"pane_id": args.owner, "agent": kind}
-            elif host == "rex":
-                described = client.describe(args.owner)
-                agent = {"pane_id": args.owner, "agent": described["kind"]}
-            else:
-                agent = client.json("agent", "get", args.owner)["agent"]
-            candidate = {"pane_id": agent["pane_id"], "harness": agent["agent"],
-                         "automation_owned": False, "created": False}
-            current["roles"]["main"] = verify_owner(client, candidate, project)
-            save_binding(project, current)
-        if not current["roles"].get("main"):
-            # Discover a single existing project owner by process/cwd, never by label alone.
-            candidates = []
-            for agent in client.snapshot().get("agents", []):
-                try:
-                    candidate = verify_owner(client, {"pane_id": agent["pane_id"], "harness": agent["agent"],
-                                                      "automation_owned": False, "created": False}, project)
-                except HerdrError:
-                    continue
-                candidates.append(candidate)
-            if len(candidates) > 1:
-                raise ValueError("Several live agents share this project; select the owner with --owner")
-            if candidates:
-                current["roles"]["main"] = candidates[0]
+        if not current["roles"].get("main") and not current.get("pending_start", {}).get("retired_binding"):
+            candidate = select_main_owner(client, project, host, args.owner)
+            if candidate:
+                current["roles"]["main"] = candidate
                 save_binding(project, current)
         actions = []
         explicit_tasks = {value.split("=", 1)[0] for value in args.role_task}
@@ -367,7 +342,7 @@ def start(plan: dict, args, *, stop_event=None) -> dict:
                 client.json("pane", "rename", pane, f"{role_title} · {harness_label}")
                 name = _agent_name(project, role, client.snapshot().get("agents", []))
             record = {"pane_id": pane, "harness": kind, "name": name, "created": True,
-                      "automation_owned": args.automation_owned, "context": context,
+                      "automation_owned": pending_roles.get(role, {}).get("automation_owned", args.automation_owned), "context": context,
                       "requested_model": selected["model"], "status": "starting", "inputs": inputs,
                       "bootstrap_pending": kind == "codex",
                       "pending_context": context["packet"], "delivery": {"phase": "prepared", "packet": context["packet"]}}

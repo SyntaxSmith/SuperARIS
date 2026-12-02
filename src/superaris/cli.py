@@ -32,7 +32,7 @@ class _ArgumentParser(argparse.ArgumentParser):
             # canonical prefix and serialize the parsed options unchanged.
             canonical = ["start", str(parsed.project.expanduser().resolve())]
             for action in self.start_parser._actions:
-                if not action.option_strings:
+                if not action.option_strings or action.dest == "rebuild_missing":
                     continue
                 value = getattr(parsed, action.dest, None)
                 if value is None or value is False:
@@ -148,6 +148,8 @@ def parser(prog: str = "superaris") -> argparse.ArgumentParser:
     s.add_argument("--host", choices=("herdr", "orca", "rex"), help="new-project workbench; existing projects keep their original host")
     s.add_argument("--orca-bin", help="explicit official Orca CLI launcher; otherwise discover the installed app")
     s.add_argument("--rex-bin", help="explicit Rex CLI; otherwise use PATH or the installed app's bundled CLI")
+    s.add_argument("--rebuild-missing", action="store_true",
+                   help="confirm rebuilding the saved Rex team if its original server reports all sessions gone")
     s.add_argument("--owner", help="explicit existing main agent name/pane to adopt after verification")
     s.add_argument("--preset", choices=PRESETS, help="new-team mapping (default: codex); reconnect preserves the recorded team")
     s.add_argument("--role", action="append", default=[], metavar="ROLE=HARNESS",
@@ -375,6 +377,14 @@ def main(argv: list[str] | None = None, *, prog: str = "superaris") -> int:
                 args.profile = "mathrsi"
         plan = make_plan(args)
         if not args.plan:
+            if plan["host"] == "rex":
+                from .rex_recovery import prepare_start
+                prepared = prepare_start(args, command_parser)
+                if prepared is None:
+                    return 0
+                if prepared is not args:
+                    args = prepared
+                    plan = make_plan(args)
             from .runtime import start
             if interactive:
                 from .wizard import launch

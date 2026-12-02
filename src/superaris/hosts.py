@@ -102,6 +102,34 @@ def new_role_placement(bound: dict, role: str, host: str) -> tuple[str, str] | s
     return anchor["pane_id"], "right"
 
 
+def select_main_owner(client, project: Path, host: str, owner: str | None) -> dict | None:
+    from .client import HerdrError, verify_owner
+    if owner:
+        if host == "orca":
+            kind = {"codex": "codex", "claude": "claude", "antigravity": "agy"}.get(
+                client.terminal(owner).get("agentIdentity"))
+            if not kind:
+                raise HerdrError("Selected Orca owner is not a supported native terminal agent")
+        elif host == "rex":
+            kind = client.describe(owner)["kind"]
+        else:
+            agent = client.json("agent", "get", owner)["agent"]
+            owner, kind = agent["pane_id"], agent["agent"]
+        return verify_owner(client, {"pane_id": owner, "harness": kind,
+                                     "automation_owned": False, "created": False}, project)
+    candidates = []
+    for agent in client.snapshot().get("agents", []):
+        try:
+            candidate = verify_owner(client, {"pane_id": agent["pane_id"], "harness": agent["agent"],
+                                              "automation_owned": False, "created": False}, project)
+        except HerdrError:
+            continue
+        candidates.append(candidate)
+    if len(candidates) > 1:
+        raise ValueError("Several live agents share this project; select the owner with --owner")
+    return next(iter(candidates), None)
+
+
 def identity_present(role: dict) -> bool:
     if role.get("host") == "orca":
         return bool(role.get("pane_id") and role.get("runtime_id") and role.get("process_incarnation"))

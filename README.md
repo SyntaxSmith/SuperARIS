@@ -71,6 +71,8 @@ Built on [ARIS](https://github.com/wanshuiyin/Auto-claude-code-research-in-sleep
 
 Your main agent holds the research direction and coordinates the work. Codex can implement experiments and check evidence; Gemini can discuss the argument and write substantial paper sections. The main role can also execute or code directly within its authorized scope. Each collaborator has its own ongoing session, so you can work directly with the teammate you need and continue the discussion where you left off.
 
+After Codex returns an experiment, ask the lead “Why did the baseline lose?” to discuss the evidence. Ask “Run the comparison again at the same budget” and the lead sends the revision to the original Codex conversation and checks the new result.
+
 Every new team has three roles: main, engineer and **Research & Writing** (`writer`). Recommended presets offer an all-Codex team, Claude Code main/writer with Codex engineering, or Claude Code / Codex / Antigravity. Choose **Custom team** in the wizard to assign Codex, Claude Code, Antigravity, or [Pi on Herdr/Rex](docs/WORKBENCH.md#pi) to each role independently, including an AGY main and teams without Codex. Each role keeps its own model choice and session. For any AGY role, the wizard offers Gemini 4 Argon High, Carbon High and Hydrogen High alongside manual IDs; keeping the native CLI settings remains the default. Temporary MCP workers and fresh reviewers remain available alongside the persistent team.
 
 The research-and-writing role can define problems, develop candidate methods and derivations, suggest experiments that distinguish hypotheses, and write the paper. For example, main delegates method discussion alongside a baseline experiment, checks the returned evidence, adjusts the next assignment, then collects evidence-backed writing for a fresh MCP review. Proposals and decisions stay in the existing project record. This responsibility works with any configured client or model.
@@ -106,6 +108,8 @@ Human-controlled sessions receive notices. Explicitly automation-owned Codex ses
 <a id="long-term-project-memory"></a>
 
 ## 7. 🧠 Long-term project memory
+
+The project directory lets SuperARIS find the team's sessions and pending results when you reopen it. An ordinary folder works. Concurrent code writers can use separate directories or Git worktrees.
 
 Keep the project's goals, decisions, corrections, results, and next actions in its existing notes and research wiki. Agents update these records as the work progresses and read them back when resuming. The context stays with the project across days and sessions, in files you can inspect and edit.
 

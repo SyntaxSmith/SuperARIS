@@ -46,6 +46,10 @@ Acknowledgement requires an existing evidence file and does not grant scientific
 PASS. Keep the handle active while still waiting. Unknown delivery uses
 [explicit readback resolution](WORKBENCH.md#input-ownership), not blind retries.
 
+For a second round of the same assignment, keep the original worker and task
+record. The [equal-budget comparison example](../src/superaris/resources/claude/project-agent/references/receipts.md#revise-a-delegated-result)
+shows how main registers the next result and sends the revision to a bound engineer.
+
 ## SSH results
 
 Assign remote experiment work to the existing engineer with its SSH host,
