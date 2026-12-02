@@ -113,12 +113,21 @@ def ensure_receiver(project: Path, binary: str = "herdr", enable: bool = False) 
         if not control.get("enabled", True):
             return {**status(project), "action": "disabled"}
         existing = read(root / "receiver.json", {})
-        if held(root / "receiver-owner.lock"):
+        owner_lock = root / "receiver-owner.lock"
+        if held(owner_lock):
             if existing.get("implementation") != implementation():
                 raise ValueError("An active receiver belongs to another installation. Stop it with its original entry before switching; no second receiver was started.")
-            if not same_owner(existing.get("owner", {}), expected):
+            if same_owner(existing.get("owner", {}), expected):
+                return {**status(project), "action": "reused"}
+            # A rebuilt Rex team can be ready while its old receiver is still exiting.
+            if expected.get("host") == "rex":
+                deadline = time.monotonic() + 3
+                while held(owner_lock) and time.monotonic() < deadline:
+                    time.sleep(0.05)
+            if held(owner_lock):
                 raise ValueError("Previous receiver is ending after owner change; inspect it before starting another")
-            return {**status(project), "action": "reused"}
+            if not same_owner(signature(binding(project)), expected):
+                raise ValueError("Project owner changed during receiver handoff; run start again")
         generation = str(time.time_ns())
         write(root / "receiver-control.json", {"enabled": True, "generation": generation})
         record = {"generation": generation, "owner": expected, "status": "starting", "implementation": implementation()}

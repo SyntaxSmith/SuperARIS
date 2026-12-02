@@ -4,9 +4,11 @@ from pathlib import Path
 
 import pytest
 
-from superaris import cli, runtime, wizard
+from superaris import cli, receiver, runtime, wizard
+from superaris.platform import FileLock
 from superaris.state import directory, read, write
 from tests.rex_support import FakeRex, install
+from tests.test_workbench_receiver import wait_until
 
 
 @pytest.fixture
@@ -124,3 +126,34 @@ def test_restart_after_archive_resumes_fresh_intent_once(workbench, monkeypatch)
     new = read(root / "launch.json")
     assert new["rex_session"] != old["rex_session"] and "pending_start" not in new
     assert len(fake.calls("session.create")) == 2 and len(list((root / "retired").iterdir())) == 1
+
+
+def test_rebuild_hands_off_to_new_receiver(workbench, monkeypatch):
+    start, fake, root = workbench
+    project = Path(start[1])
+    old_owner = receiver.signature(read(root / "launch.json"))
+    write(root / "receiver.json", {"owner": old_owner, "implementation": receiver.implementation()})
+    write(root / "receiver-control.json", {"enabled": True})
+    destroy(fake)
+
+    lock_path = root / "receiver-owner.lock"
+    held = receiver.held
+    with FileLock(lock_path) as retiring:
+        def release_after_first_probe(path):
+            locked = held(path)
+            if path == lock_path and retiring.stream is not None:
+                assert locked
+                retiring.release()
+            return locked
+
+        monkeypatch.setattr(receiver, "held", release_after_first_probe)
+        try:
+            assert cli.main(["start", str(project), "--rebuild-missing", "--no-attach"]) == 0
+            new = receiver.status(project)
+            assert new["managed_process_alive"] and new["status"] == "running"
+            assert new["owner"] == receiver.signature(read(root / "launch.json"))
+            assert new["owner"]["rex_session"] != old_owner["rex_session"]
+        finally:
+            retiring.release()
+            receiver.stop(project)
+            wait_until(lambda: not held(lock_path))
