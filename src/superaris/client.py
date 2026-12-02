@@ -143,6 +143,27 @@ def _process_argv(item: dict) -> list[str]:
     return item.get("argv") or ([item["argv0"]] if item.get("argv0") else [])
 
 
+def _pi_node_script(script: str, cwd: str) -> bool:
+    def is_cli(path: Path) -> bool:
+        parts = path.parts
+        return any(parts[-len(suffix):] == suffix for suffix in (
+            ("pi-coding-agent", "dist", "cli.js"),
+            ("pi-coding-agent", "dist", "bundle", "cli.js"),
+        ))
+
+    path = Path(script)
+    if is_cli(path):
+        return True
+    # Herdr may report node followed by the npm-installed `pi` symlink.
+    # Resolve only this fallback; native argv and known package paths need no IO.
+    if not path.is_absolute():
+        path = Path(cwd) / path
+    try:
+        return is_cli(path.resolve(strict=True))
+    except (OSError, RuntimeError):
+        return False
+
+
 def foreground(info: dict, kind: str | None = None) -> dict:
     matches = []
     for item in info.get("foreground_processes", []):
@@ -158,8 +179,7 @@ def foreground(info: dict, kind: str | None = None) -> dict:
             if executable == harness or (executable in {"node", "nodejs"} and len(argv) > 1
                     and (harness != "pi" and Path(argv[1]).name == f"{harness}.js" or
                          harness == "claude" and "claude-code" in Path(argv[1]).parts or
-                         harness == "pi" and Path(argv[1]).name == "cli.js"
-                         and "pi-coding-agent" in Path(argv[1]).parts)):
+                         harness == "pi" and _pi_node_script(argv[1], item["cwd"]))):
                 cwd = Path(item["cwd"])
                 if harness == "codex":
                     for index, arg in enumerate(argv):

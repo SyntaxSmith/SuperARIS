@@ -157,3 +157,30 @@ def test_pi_rex_launch_and_status_from_the_same_process(rex_project):
     fake.update(stale_status)
     with pytest.raises(HerdrError, match="recognizable foreground agent"):
         verify_owner(client, main, project)
+
+
+@pytest.mark.parametrize("relative", [False, True])
+def test_pi_herdr_node_resolves_npm_symlink(tmp_path, relative):
+    cli = tmp_path / "node_modules/@mariozechner/pi-coding-agent/dist/cli.js"
+    cli.parent.mkdir(parents=True)
+    cli.write_text("// installed CLI")
+    link = tmp_path / "pi"
+    link.symlink_to(cli)
+    script = "pi" if relative else str(link)
+    process = {"argv": ["node", script], "cwd": str(tmp_path), "pid": 123}
+    assert foreground({"foreground_processes": [process]}, "pi")["kind"] == "pi"
+    unrelated = tmp_path / "other.js"
+    unrelated.write_text("// unrelated")
+    link.unlink()
+    link.symlink_to(unrelated)
+    with pytest.raises(HerdrError):
+        foreground({"foreground_processes": [process]}, "pi")
+
+
+@pytest.mark.parametrize("script", ["/x/pi-coding-agent/other/cli.js",
+                                     "/x/not-pi-coding-agent/dist/cli.js",
+                                     "/x/pi-coding-agent/dist/pi.js"])
+def test_pi_herdr_rejects_unrelated_node_scripts(tmp_path, script):
+    with pytest.raises(HerdrError):
+        foreground({"foreground_processes": [{"argv": ["node", script],
+                    "cwd": str(tmp_path), "pid": 123}]}, "pi")
