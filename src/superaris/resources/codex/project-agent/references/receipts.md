@@ -87,6 +87,24 @@ wait and points to an existing evidence file. Neither declares scientific PASS.
 Keep the handle open while more evidence is expected. Do not blindly replay a
 write or paid model call after an uncertain delivery.
 
+## Revise a delegated result
+
+Continue the original worker's conversation. For an MCP worker, reply through
+the saved thread/job using its original protocol. For a bound workbench member,
+read the worker role, session and write directory from this project's binding.
+In the example above, the user asks for an equal-budget comparison after
+`demo-check` returned. Keep that first result for comparison. Register the new
+wait against the same task and send the revision to the existing engineer:
+
+```bash
+superaris watch /path/to/project --id equal-budget --owner-role main --worker-role engineer --record notes/WORK.md --deliverable outputs/engineer/equal-budget.md --wait-for 'Both runs at the same budget' --query 'Original engineer and comparison report' --next 'Compare both budgets and results against the original run'
+superaris start /path/to/project --session research-demo --only-role engineer --role-task 'engineer=Use notes/WORK.md and your original RESULT.md. Repeat the comparison at the same budget within the approved allocation. Save both budgets, commands and results in outputs/engineer/equal-budget.md and report on equal-budget.' --no-attach
+```
+
+Use the recorded session in place of `research-demo`. Check the engineer's
+delivery receipt. A visible notice needs pickup in that session; a submitted
+packet still needs the worker's result. Read both results before reporting back.
+
 ## Bounded clarification
 
 For an existing bound writer and engineer, keep the question in an existing
